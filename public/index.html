@@ -60,7 +60,10 @@
   .colh span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .colh button { border: 1px solid var(--line); background: var(--card); border-radius: 4px; width: 22px; height: 22px; padding: 0; line-height: 1; cursor: pointer; color: var(--muted); flex: none; }
   .colh button:disabled { opacity: 0.3; cursor: default; }
-  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 24px 0 8px; position: sticky; top: var(--colhead-h); z-index: 1; background: var(--bg); padding: 6px 0; }
+  section + section { margin-top: 40px; }
+  h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; margin: 16px 0 10px; position: sticky; top: var(--colhead-h); z-index: 1; background: var(--bg); padding: 10px 0 8px; border-top: 3px solid var(--fg); border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 10px; }
+  h2 .date { font-weight: 500; color: var(--muted); font-size: 1rem; }
+  h2 .rel { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bg); background: var(--accent); border-radius: 4px; padding: 2px 6px; align-self: center; }
   .time { font-variant-numeric: tabular-nums; font-weight: 600; padding-top: 10px; }
   .cell { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
@@ -89,6 +92,9 @@
     .grid { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; }
     .corner { display: none; }
     .time { grid-column: 1 / -1; padding-top: 6px; font-size: 0.85rem; }
+    section + section { margin-top: 28px; }
+    h2 { font-size: 1.1rem; gap: 8px; }
+    h2 .date { font-size: 0.9rem; }
     .colh { font-size: 0.75rem; gap: 2px; }
     .colh button { width: 18px; height: 18px; font-size: 0.7rem; }
     .card { padding: 7px 8px; border-radius: 6px; }
@@ -158,7 +164,8 @@ $('theme').onclick = (e) => {
 
 // --- formatting ---
 const fmtTime = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', timeZone: TZ });
-const fmtDay = new Intl.DateTimeFormat([], { weekday: 'long', month: 'short', day: 'numeric', timeZone: TZ });
+const fmtWeekday = new Intl.DateTimeFormat([], { weekday: 'long', timeZone: TZ });
+const fmtDate = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', timeZone: TZ });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }); // YYYY-MM-DD
 const gcalStamp = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
@@ -208,7 +215,7 @@ function groupDays() {
     const start = new Date(c.start);
     const key = dayKey.format(start);
     let day = days.at(-1);
-    if (day?.key !== key) days.push(day = { key, label: fmtDay.format(start), slots: [] });
+    if (day?.key !== key) days.push(day = { key, weekday: fmtWeekday.format(start), date: fmtDate.format(start), slots: [] });
     let slot = day.slots.at(-1);
     if (slot?.start !== c.start) day.slots.push(slot = { start: c.start, label: fmtTime.format(start), items: [] });
     slot.items.push(c);
@@ -281,6 +288,8 @@ function renderColhead() {
 function render() {
   const cols = columns();
   const days = groupDays();
+  const today = dayKey.format(new Date());
+  const tomorrow = dayKey.format(new Date(Date.now() + 86_400_000));
   $('list').replaceChildren(...days.slice(0, shownDays).map((d) => {
     const grid = el('div', { className: 'grid' });
     grid.style.setProperty('--n', cols.length);
@@ -288,7 +297,11 @@ function render() {
       grid.append(el('div', { className: 'time', textContent: s.label }),
         ...cols.map((col) => el('div', { className: 'cell' }, ...s.items.filter((c) => c.studio === col.id).map(renderCard))));
     }
-    return el('section', {}, el('h2', { textContent: d.label }), grid);
+    const rel = d.key === today ? 'Today' : d.key === tomorrow ? 'Tomorrow' : null;
+    return el('section', {},
+      el('h2', {}, el('span', { textContent: d.weekday }), el('span', { className: 'date', textContent: d.date }),
+        rel && el('span', { className: 'rel', textContent: rel })),
+      grid);
   }));
   if (!days.length) $('list').append(el('p', { className: 'meta', textContent: 'No upcoming classes match your filters.' }));
   $('more').hidden = shownDays >= days.length;
