@@ -47,7 +47,8 @@ If one source fails, the run logs the error, keeps the other studios, and writes
 ## UI (`public/index.html`)
 
 - Single file, vanilla JS and CSS, mobile-first. Theme control: System (default), Light, Dark, remembered in localStorage.
-- Day headers, then one row per start time with the classes at that time side by side (on mobile, swipe to compare). Each card shows title, studio, instructor, spots left, **Book**, **+ Google Cal**, and **● Livestream** when one exists. Times are shown in America/Denver.
+- Grid with one column per studio and one row per start time, under day headers. The sticky column header can be reordered by drag or ‹ › buttons, and the order is saved in localStorage. On mobile, the time becomes a full-width label and the columns share the screen width, so there's no sideways scroll.
+- Each card shows title, instructor, duration, spots left, **Book**, **+ Google Cal**, and **● Livestream** when one exists. Cards are selectable (click or checkbox), the selection is saved in localStorage, and there's a "Clear" button. Times are shown in America/Denver.
 - Studio filter chips (remembered in localStorage).
 - Footer: "Updated <relative time>" from `generatedAt`, plus a "Subscribe in Google Calendar" link (`https://calendar.google.com/calendar/r?cid=webcal://…/schedule.ics`) and the raw `.ics` URL.
 

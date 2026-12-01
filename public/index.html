@@ -6,27 +6,28 @@
 <title>Yoga Schedules</title>
 <script>
   // Apply saved theme before first paint to avoid a flash.
-  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+  try { const t = JSON.parse(localStorage.getItem('theme')); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
 </script>
 <style>
   :root {
     color-scheme: light;
     --bg: #faf8f5; --fg: #23201c; --muted: #77706a; --line: #e8e2da; --card: #fff; --hover: #f1ede7;
-    --accent: #4d725c; --warn: #b5562f; --live: #c0262d;
+    --accent: #4d725c; --sel: #e6efe9; --warn: #b5562f; --live: #c0262d;
     --s-soul19: #c2410c; --s-radiant-roots: #7c3aed; --s-climbing-collective: #0f766e;
+    --colhead-h: 40px;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
       --bg: #181614; --fg: #ece7e1; --muted: #9d958c; --line: #2e2a26; --card: #211e1b; --hover: #2a2622;
-      --accent: #8fb69d; --warn: #e08a63; --live: #f87171;
+      --accent: #8fb69d; --sel: #26342b; --warn: #e08a63; --live: #f87171;
       --s-soul19: #fb923c; --s-radiant-roots: #a78bfa; --s-climbing-collective: #2dd4bf;
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
     --bg: #181614; --fg: #ece7e1; --muted: #9d958c; --line: #2e2a26; --card: #211e1b; --hover: #2a2622;
-    --accent: #8fb69d; --warn: #e08a63; --live: #f87171;
+    --accent: #8fb69d; --sel: #26342b; --warn: #e08a63; --live: #f87171;
     --s-soul19: #fb923c; --s-radiant-roots: #a78bfa; --s-climbing-collective: #2dd4bf;
   }
   * { box-sizing: border-box; }
@@ -35,24 +36,39 @@
   header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
   h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); margin: 0; font-size: 0.9rem; }
+  button { font: inherit; color: inherit; }
 
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
-  .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.82rem; padding: 6px 10px; cursor: pointer; }
+  .seg button { border: 0; background: none; color: var(--muted); font-size: 0.82rem; padding: 6px 10px; cursor: pointer; }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button[aria-pressed="true"] { background: var(--hover); color: var(--fg); font-weight: 600; }
 
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .chip { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .chip[aria-pressed="false"] { opacity: 0.45; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+  #selInfo { font-size: 0.85rem; color: var(--muted); margin-left: auto; }
+  #selInfo button { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0 0 0 6px; font-size: inherit; }
   .errors { color: var(--warn); font-size: 0.85rem; margin: 0 0 12px; }
 
-  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 28px 0 8px; position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .slot { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 8px 0; }
+  /* One column per studio; one row per start time. */
+  .grid { display: grid; grid-template-columns: 76px repeat(var(--n), minmax(0, 1fr)); gap: 8px 10px; }
+  .colhead { position: sticky; top: 0; z-index: 2; background: var(--bg); height: var(--colhead-h); align-items: center; border-bottom: 1px solid var(--line); }
+  .colh { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 0.85rem; font-weight: 600; border-top: 3px solid var(--c); padding-top: 4px; cursor: grab; user-select: none; }
+  .colh.dragging { opacity: 0.4; }
+  .colh.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  .colh span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .colh button { border: 1px solid var(--line); background: var(--card); border-radius: 4px; width: 22px; height: 22px; padding: 0; line-height: 1; cursor: pointer; color: var(--muted); flex: none; }
+  .colh button:disabled { opacity: 0.3; cursor: default; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 24px 0 8px; position: sticky; top: var(--colhead-h); z-index: 1; background: var(--bg); padding: 6px 0; }
   .time { font-variant-numeric: tabular-nums; font-weight: 600; padding-top: 10px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
-  .title { font-weight: 600; }
+  .cell { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+  .card { position: relative; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+  .card:hover { background: var(--hover); }
+  .card.selected { background: var(--sel); border-color: var(--accent); border-top-color: var(--c); box-shadow: 0 0 0 1px var(--accent); }
+  .card input { position: absolute; top: 8px; right: 8px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .title { font-weight: 600; padding-right: 20px; overflow-wrap: anywhere; }
   .meta { color: var(--muted); font-size: 0.85rem; }
   .full { color: var(--warn); }
   .badge { color: var(--live); font-weight: 600; }
@@ -60,19 +76,29 @@
   .actions a { font-size: 0.82rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
   .actions a.live { color: var(--live); }
   .actions a:hover, footer a:hover { text-decoration: underline; }
+  .short { display: none; }
 
   #more { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 24px 0; }
   footer { margin-top: 32px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; }
   footer a { color: var(--accent); }
   code { font-size: 0.8rem; word-break: break-all; }
 
-  @media (max-width: 560px) {
-    .slot { grid-template-columns: 1fr; gap: 4px; }
-    .time { padding-top: 0; }
-    /* Same-time classes stay side by side: swipe to compare. */
-    .cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
-    .card { flex: 0 0 82%; scroll-snap-align: start; }
-    .cards:has(> .card:only-child) .card { flex-basis: 100%; }
+  @media (max-width: 640px) {
+    main { padding-left: 12px; padding-right: 12px; }
+    /* Time becomes a full-width label; studio columns share the screen width. */
+    .grid { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; }
+    .corner { display: none; }
+    .time { grid-column: 1 / -1; padding-top: 6px; font-size: 0.85rem; }
+    .colh { font-size: 0.75rem; gap: 2px; }
+    .colh button { width: 18px; height: 18px; font-size: 0.7rem; }
+    .card { padding: 7px 8px; border-radius: 6px; }
+    .card input { top: 6px; right: 6px; width: 13px; height: 13px; }
+    .title { font-size: 0.82rem; line-height: 1.3; padding-right: 16px; }
+    .meta { font-size: 0.72rem; }
+    .actions { gap: 2px 10px; margin-top: 4px; }
+    .actions a { font-size: 0.72rem; }
+    .long { display: none; }
+    .short { display: inline; }
   }
 </style>
 </head>
@@ -89,8 +115,12 @@
       <button type="button" data-theme="dark">Dark</button>
     </div>
   </header>
-  <div class="filters" id="filters" role="group" aria-label="Studios"></div>
+  <div class="toolbar">
+    <div class="toolbar" id="filters" role="group" aria-label="Show studios" style="margin:0"></div>
+    <span id="selInfo" hidden></span>
+  </div>
   <p class="errors" id="errors" hidden></p>
+  <div class="grid colhead" id="colhead" aria-label="Studio columns (drag or use arrows to reorder)"></div>
   <div id="list"></div>
   <div id="more" hidden>Loading more days…</div>
   <footer>
@@ -110,6 +140,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
+const colorOf = (id) => `var(--s-${id}, var(--accent))`;
 
 // --- theme ---
 function applyTheme(t) {
@@ -151,9 +182,24 @@ let studios = SOURCES.map(({ id, name }) => ({ id, name }));
 let classes = [];
 const errors = [];
 const hidden = new Set(store.get('hiddenStudios', []));
+const selected = new Set(store.get('selected', []));
+let order = store.get('studioOrder', []);
 let shownDays = DAYS_PER_PAGE;
 
-// Group into days, then into same-start-time slots.
+// Saved order first, then any studios not in it yet.
+const orderedStudios = () => [...studios].sort((a, b) => rank(a.id) - rank(b.id));
+const rank = (id) => { const i = order.indexOf(id); return i < 0 ? Infinity : i; };
+const columns = () => orderedStudios().filter((s) => !hidden.has(s.id));
+
+function moveStudio(id, toIndex) {
+  const ids = orderedStudios().map((s) => s.id).filter((x) => x !== id);
+  ids.splice(Math.max(0, Math.min(toIndex, ids.length)), 0, id);
+  order = ids;
+  store.set('studioOrder', order);
+  renderAll();
+}
+
+// Group into days, then same-start-time slots.
 function groupDays() {
   const now = Date.now();
   const days = [];
@@ -170,32 +216,80 @@ function groupDays() {
   return days;
 }
 
+function toggleSelected(id, card) {
+  selected.has(id) ? selected.delete(id) : selected.add(id);
+  store.set('selected', [...selected]);
+  card.classList.toggle('selected', selected.has(id));
+  card.querySelector('input').checked = selected.has(id);
+  renderSelInfo();
+}
+
+const link = (href, long, short, className = '') =>
+  el('a', { href, target: '_blank', rel: 'noopener', className }, el('span', { className: 'long', textContent: long }), el('span', { className: 'short', textContent: short }));
+
 function renderCard(c) {
   const mins = Math.round((Date.parse(c.end) - Date.parse(c.start)) / 60000);
+  const isSel = selected.has(c.id);
   const spots = c.spotsLeft == null ? null : c.spotsLeft === 0
-    ? el('span', { className: 'full', textContent: 'Full / waitlist' }) : `${c.spotsLeft} spots left`;
-  const card = el('article', { className: 'card' },
+    ? el('span', { className: 'full', textContent: 'Full' }) : `${c.spotsLeft} left`;
+  const box = el('input', { type: 'checkbox', checked: isSel, ariaLabel: `Select ${c.title}` });
+  const card = el('article', { className: `card${isSel ? ' selected' : ''}` },
+    box,
     el('div', { className: 'title', textContent: c.title }),
-    el('div', { className: 'meta', textContent: [c.studioName, c.instructor].filter(Boolean).join(' · ') }),
+    c.instructor && el('div', { className: 'meta', textContent: c.instructor }),
     el('div', { className: 'meta' }, `${mins} min`, spots && ' · ', spots,
       c.livestream && ' · ', c.livestream && el('span', { className: 'badge', textContent: 'Livestream only' })),
     el('div', { className: 'actions' },
-      el('a', { href: c.bookUrl, target: '_blank', rel: 'noopener', textContent: 'Book ↗' }),
-      el('a', { href: gcalLink(c), target: '_blank', rel: 'noopener', textContent: '+ Google Cal' }),
-      c.livestreamUrl && el('a', { className: 'live', href: c.livestreamUrl, target: '_blank', rel: 'noopener', textContent: '● Livestream ↗', title: 'Also streamed live: register on the studio site' })),
+      link(c.bookUrl, 'Book ↗', 'Book'),
+      link(gcalLink(c), '+ Google Cal', '+Cal'),
+      c.livestreamUrl && link(c.livestreamUrl, '● Livestream ↗', '● Live', 'live')),
   );
-  card.style.setProperty('--c', `var(--s-${c.studio}, var(--accent))`);
+  card.style.setProperty('--c', colorOf(c.studio));
+  box.onchange = () => toggleSelected(c.id, card);
+  card.onclick = (e) => { if (!e.target.closest('a, input')) toggleSelected(c.id, card); };
   return card;
 }
 
+function renderColhead() {
+  const cols = columns();
+  const head = $('colhead');
+  head.style.setProperty('--n', cols.length);
+  head.hidden = !cols.length;
+  head.replaceChildren(el('div', { className: 'corner' }), ...cols.map((s, i) => {
+    const prev = el('button', { type: 'button', textContent: '‹', disabled: i === 0, ariaLabel: `Move ${s.name} left` });
+    const next = el('button', { type: 'button', textContent: '›', disabled: i === cols.length - 1, ariaLabel: `Move ${s.name} right` });
+    const h = el('div', { className: 'colh', draggable: true, title: 'Drag to reorder' }, prev, el('span', { textContent: s.name }), next);
+    h.style.setProperty('--c', colorOf(s.id));
+    // Indexes are within the full order (hidden studios keep their place).
+    const fullIndex = (id) => orderedStudios().findIndex((x) => x.id === id);
+    prev.onclick = () => moveStudio(s.id, fullIndex(cols[i - 1].id));
+    next.onclick = () => moveStudio(s.id, fullIndex(cols[i + 1].id));
+    h.ondragstart = (e) => { e.dataTransfer.setData('text/plain', s.id); e.dataTransfer.effectAllowed = 'move'; h.classList.add('dragging'); };
+    h.ondragend = () => h.classList.remove('dragging');
+    h.ondragover = (e) => { e.preventDefault(); h.classList.add('over'); };
+    h.ondragleave = () => h.classList.remove('over');
+    h.ondrop = (e) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData('text/plain');
+      h.classList.remove('over');
+      if (id && id !== s.id) moveStudio(id, fullIndex(s.id)); // dropped column takes the target's slot
+    };
+    return h;
+  }));
+}
+
 function render() {
+  const cols = columns();
   const days = groupDays();
-  $('list').replaceChildren(...days.slice(0, shownDays).map((d) =>
-    el('section', {},
-      el('h2', { textContent: d.label }),
-      ...d.slots.map((s) => el('div', { className: 'slot' },
-        el('div', { className: 'time', textContent: s.label }),
-        el('div', { className: 'cards' }, ...s.items.map(renderCard)))))));
+  $('list').replaceChildren(...days.slice(0, shownDays).map((d) => {
+    const grid = el('div', { className: 'grid' });
+    grid.style.setProperty('--n', cols.length);
+    for (const s of d.slots) {
+      grid.append(el('div', { className: 'time', textContent: s.label }),
+        ...cols.map((col) => el('div', { className: 'cell' }, ...s.items.filter((c) => c.studio === col.id).map(renderCard))));
+    }
+    return el('section', {}, el('h2', { textContent: d.label }), grid);
+  }));
   if (!days.length) $('list').append(el('p', { className: 'meta', textContent: 'No upcoming classes match your filters.' }));
   $('more').hidden = shownDays >= days.length;
   // Re-observe so a still-visible sentinel triggers another page on tall screens.
@@ -208,20 +302,29 @@ const observer = new IntersectionObserver((entries) => {
 }, { rootMargin: '400px' });
 
 function renderFilters() {
-  $('filters').replaceChildren(...studios.map((s) => {
+  $('filters').replaceChildren(...orderedStudios().map((s) => {
     const b = el('button', { className: 'chip', type: 'button' }, el('span', { className: 'dot' }), s.name);
-    b.style.setProperty('--c', `var(--s-${s.id}, var(--accent))`);
+    b.style.setProperty('--c', colorOf(s.id));
     b.setAttribute('aria-pressed', String(!hidden.has(s.id)));
     b.onclick = () => {
       hidden.has(s.id) ? hidden.delete(s.id) : hidden.add(s.id);
       store.set('hiddenStudios', [...hidden]);
-      b.setAttribute('aria-pressed', String(!hidden.has(s.id)));
       shownDays = DAYS_PER_PAGE;
-      render();
+      renderAll();
     };
     return b;
   }));
 }
+
+function renderSelInfo() {
+  const n = classes.filter((c) => selected.has(c.id)).length;
+  $('selInfo').hidden = !n;
+  const clear = el('button', { type: 'button', textContent: 'Clear' });
+  clear.onclick = () => { selected.clear(); store.set('selected', []); render(); renderSelInfo(); };
+  $('selInfo').replaceChildren(`${n} selected`, clear);
+}
+
+function renderAll() { renderFilters(); renderColhead(); render(); renderSelInfo(); }
 
 function renderErrors() {
   $('errors').hidden = !errors.length;
@@ -231,6 +334,7 @@ function renderErrors() {
 function addClasses(items) {
   classes = classes.concat(items).sort((a, b) => a.start.localeCompare(b.start));
   render();
+  renderSelInfo();
 }
 
 // --- feed links ---
@@ -240,7 +344,7 @@ $('gcalSub').href = `https://calendar.google.com/calendar/r?cid=${encodeURICompo
 
 // --- load ---
 let rangeEnd = new Date(Date.now() + 28 * 86_400_000);
-renderFilters();
+renderAll();
 try {
   const r = await fetch('schedule.json', { cache: 'no-cache' });
   if (!r.ok) throw new Error(r.status);
@@ -250,6 +354,7 @@ try {
   errors.push(...data.errors);
   $('updated').textContent = `Updated ${relTime(data.generatedAt)} · ${studios.length} studios`;
   renderFilters();
+  renderColhead();
   addClasses(data.classes);
 } catch (e) {
   $('updated').textContent = `Couldn't load cached schedule (${e.message}).`;
