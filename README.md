@@ -10,7 +10,9 @@ Upcoming classes from several studios on one page, pulled from each studio's own
 
 ## How it works
 
-A GitHub Action runs every ~30 min. It runs `scripts/fetch.mjs`, which writes `public/schedule.json` and `public/schedule.ics`, then deploys `public/` to GitHub Pages. If one studio fails, the rest still publish. See [docs/design.md](docs/design.md).
+A GitHub Action runs every ~30 min. It runs `scripts/fetch.mjs`, which writes `public/schedule.json` and `public/schedule.ics`, then deploys `public/` to GitHub Pages. If one studio fails, the rest still publish.
+
+Climbing Collective's API rejects server requests but allows browsers, so the page fetches it live. It's not in the `.ics` feed. See [docs/design.md](docs/design.md).
 
 ## Setup
 
@@ -30,7 +32,7 @@ npm run serve    # view at http://localhost:3000
 
 ## Adding a studio
 
-Add an entry to `SOURCES` in `scripts/sources.mjs` with `fetch(from, to)` and `normalize(raw)`. To find a studio's API, open its schedule page with DevTools → Network → Fetch/XHR.
+Add an entry to `SOURCES` in `public/sources.mjs` with `fetch(from, to)` and `normalize(raw)`. Set `clientSide: true` if the API only works from a browser. To find a studio's API, open its schedule page with DevTools → Network → Fetch/XHR.
 
 ## Google Calendar
 

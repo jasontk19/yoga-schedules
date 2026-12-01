@@ -4,74 +4,132 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yoga Schedules</title>
+<script>
+  // Apply saved theme before first paint to avoid a flash.
+  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
+</script>
 <style>
   :root {
-    --bg: #faf8f5; --fg: #23201c; --muted: #77706a; --line: #e8e2da; --card: #fff;
-    --accent: #5b7f6a; --warn: #b5562f;
+    color-scheme: light;
+    --bg: #faf8f5; --fg: #23201c; --muted: #77706a; --line: #e8e2da; --card: #fff; --hover: #f1ede7;
+    --accent: #4d725c; --warn: #b5562f; --live: #c0262d;
     --s-soul19: #c2410c; --s-radiant-roots: #7c3aed; --s-climbing-collective: #0f766e;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #181614; --fg: #ece7e1; --muted: #9d958c; --line: #2e2a26; --card: #211e1b; --accent: #8fb69d; --warn: #e08a63;
-      --s-soul19: #fb923c; --s-radiant-roots: #a78bfa; --s-climbing-collective: #2dd4bf; }
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #181614; --fg: #ece7e1; --muted: #9d958c; --line: #2e2a26; --card: #211e1b; --hover: #2a2622;
+      --accent: #8fb69d; --warn: #e08a63; --live: #f87171;
+      --s-soul19: #fb923c; --s-radiant-roots: #a78bfa; --s-climbing-collective: #2dd4bf;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #181614; --fg: #ece7e1; --muted: #9d958c; --line: #2e2a26; --card: #211e1b; --hover: #2a2622;
+    --accent: #8fb69d; --warn: #e08a63; --live: #f87171;
+    --s-soul19: #fb923c; --s-radiant-roots: #a78bfa; --s-climbing-collective: #2dd4bf;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
   h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.9rem; }
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .sub { color: var(--muted); margin: 0; font-size: 0.9rem; }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.82rem; padding: 6px 10px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--hover); color: var(--fg); font-weight: 600; }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .chip { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .chip[aria-pressed="false"] { opacity: 0.45; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
-  label.toggle { font-size: 0.85rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; margin: 4px 0 16px; }
   .errors { color: var(--warn); font-size: 0.85rem; margin: 0 0 12px; }
-  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 28px 0 8px; position: sticky; top: 0; background: var(--bg); padding: 6px 0; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { display: grid; grid-template-columns: 76px 1fr auto; gap: 4px 12px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; margin-bottom: 8px; }
-  .time { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .time small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 28px 0 8px; position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .slot { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 8px 0; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 600; padding-top: 10px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
   .title { font-weight: 600; }
   .meta { color: var(--muted); font-size: 0.85rem; }
   .full { color: var(--warn); }
-  .actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .badge { color: var(--live); font-weight: 600; }
+  .actions { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
   .actions a { font-size: 0.82rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .actions a.live { color: var(--live); }
   .actions a:hover, footer a:hover { text-decoration: underline; }
-  footer { margin-top: 40px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; }
+
+  #more { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 24px 0; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; }
   footer a { color: var(--accent); }
   code { font-size: 0.8rem; word-break: break-all; }
-  @media (max-width: 480px) {
-    li { grid-template-columns: 64px 1fr; }
-    .actions { grid-column: 2; flex-direction: row; justify-content: flex-start; gap: 16px; }
+
+  @media (max-width: 560px) {
+    .slot { grid-template-columns: 1fr; gap: 4px; }
+    .time { padding-top: 0; }
+    /* Same-time classes stay side by side: swipe to compare. */
+    .cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+    .card { flex: 0 0 82%; scroll-snap-align: start; }
+    .cards:has(> .card:only-child) .card { flex-basis: 100%; }
   }
 </style>
 </head>
 <body>
 <main>
-  <h1>Yoga Schedules</h1>
-  <p class="sub" id="updated">Loading…</p>
+  <header>
+    <div>
+      <h1>Yoga Schedules</h1>
+      <p class="sub" id="updated">Loading…</p>
+    </div>
+    <div class="seg" role="group" aria-label="Theme" id="theme">
+      <button type="button" data-theme="system">System</button>
+      <button type="button" data-theme="light">Light</button>
+      <button type="button" data-theme="dark">Dark</button>
+    </div>
+  </header>
   <div class="filters" id="filters" role="group" aria-label="Studios"></div>
-  <label class="toggle"><input type="checkbox" id="hideLive"> Hide livestream classes</label>
   <p class="errors" id="errors" hidden></p>
   <div id="list"></div>
+  <div id="more" hidden>Loading more days…</div>
   <footer>
-    <p><a id="gcalSub" href="#">Subscribe to all classes in Google Calendar</a> (Google refreshes subscribed calendars every 8–24 h).</p>
+    <p><a id="gcalSub" href="#">Subscribe in Google Calendar</a> (Google refreshes subscribed calendars every 8–24 h). The feed covers Soul 19 and Radiant Roots. Climbing Collective loads live in this page only.</p>
     <p>iCal feed: <code id="icsUrl"></code></p>
-    <p>Data comes from each studio's booking system and refreshes about every 30 minutes. Always confirm on the studio's booking page.</p>
+    <p>Times are Mountain Time. Data comes from each studio's booking system. Always confirm on the studio's booking page.</p>
   </footer>
 </main>
-<script>
-const $ = (id) => document.getElementById(id);
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const hidden = new Set(store.get('hiddenStudios', []));
-$('hideLive').checked = store.get('hideLive', false);
+<script type="module">
+import { SOURCES, collect, mergeLivestreams } from './sources.mjs';
 
-// All studios are in Colorado; show studio-local time regardless of where the viewer is.
 const TZ = 'America/Denver';
-const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: TZ });
-const fmtDay = (d) => d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric', timeZone: TZ });
-const gcalStamp = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+const DAYS_PER_PAGE = 7;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
+
+// --- theme ---
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  for (const b of $('theme').children) b.setAttribute('aria-pressed', String(b.dataset.theme === (t || 'system')));
+}
+applyTheme(store.get('theme', 'system'));
+$('theme').onclick = (e) => {
+  const t = e.target.closest('button')?.dataset.theme;
+  if (!t) return;
+  store.set('theme', t);
+  applyTheme(t);
+};
+
+// --- formatting ---
+const fmtTime = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', timeZone: TZ });
+const fmtDay = new Intl.DateTimeFormat([], { weekday: 'long', month: 'short', day: 'numeric', timeZone: TZ });
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }); // YYYY-MM-DD
+const gcalStamp = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
 function gcalLink(c) {
   const q = new URLSearchParams({
@@ -88,36 +146,69 @@ function relTime(iso) {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 }
 
-let data;
-function render() {
+// --- state ---
+let studios = SOURCES.map(({ id, name }) => ({ id, name }));
+let classes = [];
+const errors = [];
+const hidden = new Set(store.get('hiddenStudios', []));
+let shownDays = DAYS_PER_PAGE;
+
+// Group into days, then into same-start-time slots.
+function groupDays() {
   const now = Date.now();
-  const visible = data.classes.filter((c) => Date.parse(c.end) > now && !hidden.has(c.studio) && !($('hideLive').checked && c.livestream));
-  const list = $('list');
-  list.replaceChildren();
-  if (!visible.length) { list.append(el('p', { className: 'meta', textContent: 'No upcoming classes match your filters.' })); return; }
-  let day, ul;
-  for (const c of visible) {
-    const start = new Date(c.start), end = new Date(c.end);
-    const d = fmtDay(start);
-    if (d !== day) { day = d; list.append(el('h2', { textContent: d }), ul = el('ul')); }
-    const spots = c.spotsLeft == null ? null : c.spotsLeft === 0
-      ? el('span', { className: 'full', textContent: 'Full / waitlist' }) : `${c.spotsLeft} spots left`;
-    const metaBits = [c.studioName, c.instructor, c.livestream ? 'Livestream' : null].filter(Boolean).join(' · ');
-    const li = el('li', {},
-      el('div', { className: 'time', textContent: fmtTime(start) }, el('small', { textContent: `${Math.round((end - start) / 60000)} min` })),
-      el('div', {}, el('div', { className: 'title', textContent: c.title }), el('div', { className: 'meta', textContent: metaBits }),
-        spots && el('div', { className: 'meta' }, spots)),
-      el('div', { className: 'actions' },
-        el('a', { href: c.bookUrl, target: '_blank', rel: 'noopener', textContent: 'Book ↗' }),
-        el('a', { href: gcalLink(c), target: '_blank', rel: 'noopener', textContent: '+ Google Cal' })),
-    );
-    li.style.setProperty('--c', `var(--s-${c.studio}, var(--accent))`);
-    ul.append(li);
+  const days = [];
+  for (const c of classes) {
+    if (Date.parse(c.end) <= now || hidden.has(c.studio)) continue;
+    const start = new Date(c.start);
+    const key = dayKey.format(start);
+    let day = days.at(-1);
+    if (day?.key !== key) days.push(day = { key, label: fmtDay.format(start), slots: [] });
+    let slot = day.slots.at(-1);
+    if (slot?.start !== c.start) day.slots.push(slot = { start: c.start, label: fmtTime.format(start), items: [] });
+    slot.items.push(c);
   }
+  return days;
 }
 
+function renderCard(c) {
+  const mins = Math.round((Date.parse(c.end) - Date.parse(c.start)) / 60000);
+  const spots = c.spotsLeft == null ? null : c.spotsLeft === 0
+    ? el('span', { className: 'full', textContent: 'Full / waitlist' }) : `${c.spotsLeft} spots left`;
+  const card = el('article', { className: 'card' },
+    el('div', { className: 'title', textContent: c.title }),
+    el('div', { className: 'meta', textContent: [c.studioName, c.instructor].filter(Boolean).join(' · ') }),
+    el('div', { className: 'meta' }, `${mins} min`, spots && ' · ', spots,
+      c.livestream && ' · ', c.livestream && el('span', { className: 'badge', textContent: 'Livestream only' })),
+    el('div', { className: 'actions' },
+      el('a', { href: c.bookUrl, target: '_blank', rel: 'noopener', textContent: 'Book ↗' }),
+      el('a', { href: gcalLink(c), target: '_blank', rel: 'noopener', textContent: '+ Google Cal' }),
+      c.livestreamUrl && el('a', { className: 'live', href: c.livestreamUrl, target: '_blank', rel: 'noopener', textContent: '● Livestream ↗', title: 'Also streamed live: register on the studio site' })),
+  );
+  card.style.setProperty('--c', `var(--s-${c.studio}, var(--accent))`);
+  return card;
+}
+
+function render() {
+  const days = groupDays();
+  $('list').replaceChildren(...days.slice(0, shownDays).map((d) =>
+    el('section', {},
+      el('h2', { textContent: d.label }),
+      ...d.slots.map((s) => el('div', { className: 'slot' },
+        el('div', { className: 'time', textContent: s.label }),
+        el('div', { className: 'cards' }, ...s.items.map(renderCard)))))));
+  if (!days.length) $('list').append(el('p', { className: 'meta', textContent: 'No upcoming classes match your filters.' }));
+  $('more').hidden = shownDays >= days.length;
+  // Re-observe so a still-visible sentinel triggers another page on tall screens.
+  observer.unobserve($('more'));
+  if (!$('more').hidden) observer.observe($('more'));
+}
+
+const observer = new IntersectionObserver((entries) => {
+  if (entries.some((e) => e.isIntersecting)) { shownDays += DAYS_PER_PAGE; render(); }
+}, { rootMargin: '400px' });
+
 function renderFilters() {
-  $('filters').replaceChildren(...data.studios.map((s) => {
+  $('filters').replaceChildren(...studios.map((s) => {
     const b = el('button', { className: 'chip', type: 'button' }, el('span', { className: 'dot' }), s.name);
     b.style.setProperty('--c', `var(--s-${s.id}, var(--accent))`);
     b.setAttribute('aria-pressed', String(!hidden.has(s.id)));
@@ -125,31 +216,52 @@ function renderFilters() {
       hidden.has(s.id) ? hidden.delete(s.id) : hidden.add(s.id);
       store.set('hiddenStudios', [...hidden]);
       b.setAttribute('aria-pressed', String(!hidden.has(s.id)));
+      shownDays = DAYS_PER_PAGE;
       render();
     };
     return b;
   }));
 }
 
-$('hideLive').onchange = () => { store.set('hideLive', $('hideLive').checked); render(); };
+function renderErrors() {
+  $('errors').hidden = !errors.length;
+  $('errors').textContent = `Couldn't load: ${errors.map((e) => e.studioName).join(', ')}. Showing the rest.`;
+}
 
+function addClasses(items) {
+  classes = classes.concat(items).sort((a, b) => a.start.localeCompare(b.start));
+  render();
+}
+
+// --- feed links ---
 const icsUrl = new URL('schedule.ics', location.href).href;
 $('icsUrl').textContent = icsUrl;
 $('gcalSub').href = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(icsUrl.replace(/^https?:/, 'webcal:'))}`;
 
-fetch('schedule.json', { cache: 'no-cache' })
-  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then((json) => {
-    data = json;
-    $('updated').textContent = `Updated ${relTime(data.generatedAt)} · ${data.studios.length} studios`;
-    if (data.errors.length) {
-      $('errors').hidden = false;
-      $('errors').textContent = `Couldn't load: ${data.errors.map((e) => e.studioName).join(', ')}. Showing the rest.`;
-    }
-    renderFilters();
-    render();
-  })
-  .catch((e) => { $('updated').textContent = `Couldn't load schedule (${e.message}).`; });
+// --- load ---
+let rangeEnd = new Date(Date.now() + 28 * 86_400_000);
+renderFilters();
+try {
+  const r = await fetch('schedule.json', { cache: 'no-cache' });
+  if (!r.ok) throw new Error(r.status);
+  const data = await r.json();
+  studios = data.studios;
+  rangeEnd = new Date(data.rangeEnd ?? rangeEnd);
+  errors.push(...data.errors);
+  $('updated').textContent = `Updated ${relTime(data.generatedAt)} · ${studios.length} studios`;
+  renderFilters();
+  addClasses(data.classes);
+} catch (e) {
+  $('updated').textContent = `Couldn't load cached schedule (${e.message}).`;
+}
+renderErrors();
+
+// Studios that only allow browser requests: fetch live.
+for (const s of SOURCES.filter((s) => s.clientSide)) {
+  s.fetch(new Date(), rangeEnd)
+    .then((raws) => addClasses(mergeLivestreams(collect(s, raws).items)))
+    .catch((e) => { console.error(`[${s.id}]`, e); errors.push({ studio: s.id, studioName: s.name }); renderErrors(); });
+}
 </script>
 </body>
 </html>

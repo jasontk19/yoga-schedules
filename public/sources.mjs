@@ -1,9 +1,10 @@
-// Each source: { id, name, bookUrl, fetch(from: Date, to: Date) -> raw[], normalize(raw) -> Class | null }
+// Shared by the Node fetcher (scripts/fetch.mjs) and the browser (index.html).
+// Each source: { id, name, bookUrl, clientSide?, fetch(from: Date, to: Date) -> raw[], normalize(raw) -> Class | null }
+// clientSide sources reject server requests but allow browser CORS, so the page fetches them live.
 // Keys/IDs below are the public values each studio's own booking widget embeds.
 
 async function getJson(url, headers = {}) {
-  // Some APIs (tilefive) 403 Node's default user agent.
-  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 (yoga-schedules)', ...headers } });
+  const res = await fetch(url, { headers: { accept: 'application/json', ...headers } });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   return res.json();
 }
@@ -75,6 +76,7 @@ const radiantRoots = {
 const climbingCollective = {
   id: 'climbing-collective',
   name: 'Climbing Collective',
+  clientSide: true, // 403s from servers; CORS-open to browsers
   bookUrl: 'https://climbingcollective.portal.approach.app/schedule?categoryIds=10',
   headers: { authorization: 'climbingcollective', 'x-api-key': 'OQ2z4Q3jSU1BW3y9dyfEW5FlEFu1ozIj7jE27qjy' },
   async fetch(from, to) {
@@ -104,3 +106,39 @@ const climbingCollective = {
 };
 
 export const SOURCES = [soul19, radiantRoots, climbingCollective];
+
+const isValidTime = (iso) => typeof iso === 'string' && Number.isFinite(Date.parse(iso));
+
+// Normalize raw rows, tag with studio info, and skip malformed rows instead of failing the source.
+export function collect(source, raws) {
+  let bad = 0;
+  const items = raws.flatMap((raw) => {
+    try {
+      const c = source.normalize(raw);
+      if (!c) return [];
+      if (!isValidTime(c.start) || !isValidTime(c.end)) throw new Error('bad time');
+      return [{ ...c, studio: source.id, studioName: source.name, bookUrl: source.bookUrl }];
+    } catch {
+      bad++;
+      return [];
+    }
+  });
+  return { items, bad };
+}
+
+// Fold "Livestream | X" into its in-studio twin "Studio | X" at the same time as a livestreamUrl,
+// so each class is one row. Unmatched livestreams stay as their own (livestream-flagged) row.
+const PREFIX = /^\s*(livestream|studio|in[- ]studio)\s*[|:–-]\s*/i;
+const stripPrefix = (t) => t.replace(PREFIX, '').trim();
+const matchKey = (c) => [c.studio, c.start, stripPrefix(c.title).replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().toLowerCase()].join('|');
+
+export function mergeLivestreams(classes) {
+  const inStudio = new Set(classes.filter((c) => !c.livestream).map(matchKey));
+  const streams = new Map(classes.filter((c) => c.livestream && inStudio.has(matchKey(c))).map((c) => [matchKey(c), c]));
+  return classes
+    .filter((c) => !(c.livestream && streams.has(matchKey(c))))
+    .map((c) => {
+      const stream = !c.livestream && streams.get(matchKey(c));
+      return { ...c, title: stripPrefix(c.title), ...(stream && { livestreamUrl: stream.bookUrl }) };
+    });
+}

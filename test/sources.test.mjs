@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SOURCES } from '../scripts/sources.mjs';
+import { SOURCES, collect, mergeLivestreams } from '../public/sources.mjs';
 import { toIcs } from '../scripts/ics.mjs';
 
 const src = Object.fromEntries(SOURCES.map((s) => [s.id, s]));
@@ -56,4 +56,27 @@ test('ics escapes, folds, and uses UTC', () => {
   assert.match(ics, /Yin\\; Restore\\,/);
   for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75, line);
   assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+});
+
+test('collect skips malformed rows and tags studio', () => {
+  const s = { id: 'x', name: 'X', bookUrl: 'u', normalize: (r) => (r.boom ? r.boom.x.y : { id: r.id, title: 't', start: r.s, end: r.s }) };
+  const { items, bad } = collect(s, [{ id: 1, s: '2026-12-01T16:00:00Z' }, { id: 2, s: 'nope' }, { boom: {} }]);
+  assert.equal(items.length, 1);
+  assert.equal(bad, 2);
+  assert.equal(items[0].studioName, 'X');
+});
+
+test('mergeLivestreams folds livestream into in-studio twin', () => {
+  const base = { studio: 'rr', start: '2026-12-01T16:00:00.000Z', bookUrl: 'b' };
+  const out = mergeLivestreams([
+    { ...base, id: 'a', title: 'Studio | Flow + Meditate 60 (Music)', livestream: false },
+    { ...base, id: 'b', title: 'Livestream | Flow + Meditate 60', livestream: true },
+    { ...base, id: 'c', title: 'Livestream | Solo Stream', livestream: true },
+    { ...base, id: 'd', title: 'Flow', livestream: true, studio: 'other' },
+  ]);
+  assert.deepEqual(out.map((c) => c.id), ['a', 'c', 'd']);
+  assert.equal(out[0].title, 'Flow + Meditate 60 (Music)');
+  assert.equal(out[0].livestreamUrl, 'b');
+  assert.equal(out[1].title, 'Solo Stream');
+  assert.equal(out[1].livestreamUrl, undefined);
 });

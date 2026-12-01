@@ -20,12 +20,16 @@ GitHub Action (cron */30, push, manual) ──► node scripts/fetch.mjs
         │                                  └─ public/schedule.ics
         └─► deploy public/ to GitHub Pages (actions/deploy-pages)
 
-public/index.html  ── fetch('schedule.json') ──► list grouped by day
+public/index.html  ── fetch('schedule.json') ──┐
+                   ── clientSide sources live ──┴► days → same-time rows
 ```
+
+- `public/sources.mjs` is shared by the Action and the browser. Approach 403s server requests but is CORS-open, so it's marked `clientSide` and fetched live by the page. As a result, it isn't in the `.ics` feed.
+- Arketa lists "Livestream | X" and "Studio | X" as separate classes. `mergeLivestreams` folds the stream into its studio twin (same studio and start time, title matched ignoring prefix and parentheticals) as a `livestreamUrl`. The link goes to the studio booking page, not the raw Zoom link, which is meant for paid registrants.
 
 - **No build step, no dependencies.** Node 22 (CI) built-in `fetch`, plus a hand-written ICS (about 20 lines).
 - Generated files are **not committed**. Pages is deployed from the Action's artifact, so we get no commit spam every 30 min.
-- Window: today through the next 14 days.
+- Window: now through the next 28 days. The UI renders 7 days and adds 7 more as you scroll (IntersectionObserver).
 
 ## Normalized class shape
 
@@ -42,9 +46,9 @@ If one source fails, the run logs the error, keeps the other studios, and writes
 
 ## UI (`public/index.html`)
 
-- Single file, vanilla JS and CSS, mobile-first, light and dark.
-- Day headers with class rows: time, title, instructor, studio chip, spots left, a **Book** link and a **+ GCal** link (`calendar.google.com/calendar/render?action=TEMPLATE&…`).
-- Studio filter chips (remembered in localStorage) and a "hide livestream" toggle. Arketa has Zoom classes.
+- Single file, vanilla JS and CSS, mobile-first. Theme control: System (default), Light, Dark, remembered in localStorage.
+- Day headers, then one row per start time with the classes at that time side by side (on mobile, swipe to compare). Each card shows title, studio, instructor, spots left, **Book**, **+ Google Cal**, and **● Livestream** when one exists. Times are shown in America/Denver.
+- Studio filter chips (remembered in localStorage).
 - Footer: "Updated <relative time>" from `generatedAt`, plus a "Subscribe in Google Calendar" link (`https://calendar.google.com/calendar/r?cid=webcal://…/schedule.ics`) and the raw `.ics` URL.
 
 ## Google Calendar
