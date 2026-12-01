@@ -5,8 +5,9 @@ import { toIcs } from './ics.mjs';
 const DAYS = 14;
 const OUT = new URL('../public/', import.meta.url);
 
+const isValidTime = (iso) => typeof iso === 'string' && Number.isFinite(Date.parse(iso));
+
 const from = new Date();
-from.setUTCHours(0, 0, 0, 0);
 const to = new Date(from.getTime() + DAYS * 86_400_000);
 
 const results = await Promise.allSettled(SOURCES.map((s) => s.fetch(from, to)));
@@ -20,9 +21,19 @@ results.forEach((r, i) => {
     errors.push({ studio: s.id, studioName: s.name, message: String(r.reason?.message ?? r.reason) });
     return;
   }
-  const items = r.value.map((raw) => s.normalize(raw)).filter(Boolean)
-    .map((c) => ({ ...c, studio: s.id, studioName: s.name, bookUrl: s.bookUrl }));
-  console.log(`[${s.id}] ${items.length} classes`);
+  let bad = 0;
+  const items = r.value.flatMap((raw) => {
+    try {
+      const c = s.normalize(raw);
+      if (!c) return [];
+      if (!isValidTime(c.start) || !isValidTime(c.end)) throw new Error('bad time');
+      return [{ ...c, studio: s.id, studioName: s.name, bookUrl: s.bookUrl }];
+    } catch {
+      bad++;
+      return [];
+    }
+  });
+  console.log(`[${s.id}] ${items.length} classes${bad ? `, skipped ${bad} malformed` : ''}`);
   classes.push(...items);
 });
 

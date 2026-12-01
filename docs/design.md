@@ -15,7 +15,7 @@ All IDs and keys are the public values each studio's own widget embeds.
 ## Architecture
 
 ```
-GitHub Action (cron */30 + manual) ──► node scripts/fetch.mjs
+GitHub Action (cron */30, push, manual) ──► node scripts/fetch.mjs
         │                                  ├─ public/schedule.json
         │                                  └─ public/schedule.ics
         └─► deploy public/ to GitHub Pages (actions/deploy-pages)
@@ -23,7 +23,7 @@ GitHub Action (cron */30 + manual) ──► node scripts/fetch.mjs
 public/index.html  ── fetch('schedule.json') ──► list grouped by day
 ```
 
-- **No build step, no dependencies.** Node 20 built-in `fetch`, plus a hand-written ICS (about 20 lines).
+- **No build step, no dependencies.** Node 22 (CI) built-in `fetch`, plus a hand-written ICS (about 20 lines).
 - Generated files are **not committed**. Pages is deployed from the Action's artifact, so we get no commit spam every 30 min.
 - Window: today through the next 14 days.
 
@@ -36,7 +36,7 @@ public/index.html  ── fetch('schedule.json') ──► list grouped by day
   location } // display string
 ```
 
-Each source is a small adapter in `scripts/sources.mjs`: `async fetch(from, to) → raw[]` and `normalize(raw) → Class`. Adding a studio means adding one entry to the `SOURCES` array.
+Each source is a small adapter in `scripts/sources.mjs`: `async fetch(from, to) → raw[]` and `normalize(raw) → Class | null` (`fetch.mjs` adds `studio`/`bookUrl`; malformed rows are skipped, not fatal). Adding a studio means adding one entry to the `SOURCES` array.
 
 If one source fails, the run logs the error, keeps the other studios, and writes `errors[]` into the JSON so the UI can show "Soul 19 unavailable". The run fails only if every source fails.
 

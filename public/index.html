@@ -66,8 +66,10 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 const hidden = new Set(store.get('hiddenStudios', []));
 $('hideLive').checked = store.get('hideLive', false);
 
-const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const fmtDay = (d) => d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+// All studios are in Colorado; show studio-local time regardless of where the viewer is.
+const TZ = 'America/Denver';
+const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: TZ });
+const fmtDay = (d) => d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric', timeZone: TZ });
 const gcalStamp = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
 

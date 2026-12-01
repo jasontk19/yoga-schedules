@@ -2,7 +2,7 @@
   "name": "yoga-schedules",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "scripts": {
     "fetch": "node scripts/fetch.mjs",
     "test": "node --test",

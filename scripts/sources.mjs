@@ -8,6 +8,8 @@ async function getJson(url, headers = {}) {
   return res.json();
 }
 
+const MAX_PAGES = 20; // guard against a runaway page count
+
 const name = (first, last) => [first, last].filter(Boolean).join(' ') || null;
 
 const soul19 = {
@@ -25,7 +27,7 @@ const soul19 = {
       });
       const body = await getJson(`https://api.hellowalla.com/api/dingo/v1/class_instances?${q}`, this.headers);
       out.push(...body.records);
-      if (page >= (body.total_pages ?? 1)) return out;
+      if (page >= Math.min(body.total_pages ?? 1, MAX_PAGES)) return out;
     }
   },
   normalize(r) {
@@ -81,7 +83,7 @@ const climbingCollective = {
       const q = new URLSearchParams({ startDT: from.toISOString(), endDT: to.toISOString(), locationId: 1, categoryId: 10, page, pageSize: 50 });
       const body = await getJson(`https://widgets.api.prod.tilefive.com/cal?${q}`, this.headers);
       out.push(...body.bookings);
-      if (page >= (body.pagination?.pageCount ?? 1)) return out;
+      if (page >= Math.min(body.pagination?.pageCount ?? 1, MAX_PAGES)) return out;
     }
   },
   normalize(r) {
