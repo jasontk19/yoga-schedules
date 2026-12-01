@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yoga Schedules</title>
+<style>
+  :root {
+    --bg: #faf8f5; --fg: #23201c; --muted: #77706a; --line: #e8e2da; --card: #fff;
+    --accent: #5b7f6a; --warn: #b5562f;
+    --s-soul19: #c2410c; --s-radiant-roots: #7c3aed; --s-climbing-collective: #0f766e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #181614; --fg: #ece7e1; --muted: #9d958c; --line: #2e2a26; --card: #211e1b; --accent: #8fb69d; --warn: #e08a63;
+      --s-soul19: #fb923c; --s-radiant-roots: #a78bfa; --s-climbing-collective: #2dd4bf; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.9rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .chip[aria-pressed="false"] { opacity: 0.45; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+  label.toggle { font-size: 0.85rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; margin: 4px 0 16px; }
+  .errors { color: var(--warn); font-size: 0.85rem; margin: 0 0 12px; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 28px 0 8px; position: sticky; top: 0; background: var(--bg); padding: 6px 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 76px 1fr auto; gap: 4px 12px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; margin-bottom: 8px; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .time small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+  .title { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 0.85rem; }
+  .full { color: var(--warn); }
+  .actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .actions a { font-size: 0.82rem; color: var(--accent); text-decoration: none; white-space: nowrap; }
+  .actions a:hover, footer a:hover { text-decoration: underline; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 16px; }
+  footer a { color: var(--accent); }
+  code { font-size: 0.8rem; word-break: break-all; }
+  @media (max-width: 480px) {
+    li { grid-template-columns: 64px 1fr; }
+    .actions { grid-column: 2; flex-direction: row; justify-content: flex-start; gap: 16px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Yoga Schedules</h1>
+  <p class="sub" id="updated">Loading…</p>
+  <div class="filters" id="filters" role="group" aria-label="Studios"></div>
+  <label class="toggle"><input type="checkbox" id="hideLive"> Hide livestream classes</label>
+  <p class="errors" id="errors" hidden></p>
+  <div id="list"></div>
+  <footer>
+    <p><a id="gcalSub" href="#">Subscribe to all classes in Google Calendar</a> (Google refreshes subscribed calendars every 8–24 h).</p>
+    <p>iCal feed: <code id="icsUrl"></code></p>
+    <p>Data comes from each studio's booking system and refreshes about every 30 minutes. Always confirm on the studio's booking page.</p>
+  </footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const hidden = new Set(store.get('hiddenStudios', []));
+$('hideLive').checked = store.get('hideLive', false);
+
+const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const fmtDay = (d) => d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+const gcalStamp = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+
+function gcalLink(c) {
+  const q = new URLSearchParams({
+    action: 'TEMPLATE', text: `${c.title} · ${c.studioName}`,
+    dates: `${gcalStamp(c.start)}/${gcalStamp(c.end)}`,
+    details: [c.instructor && `With ${c.instructor}`, `Book: ${c.bookUrl}`].filter(Boolean).join('\n'),
+    location: c.location,
+  });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+function relTime(iso) {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+}
+
+let data;
+function render() {
+  const now = Date.now();
+  const visible = data.classes.filter((c) => Date.parse(c.end) > now && !hidden.has(c.studio) && !($('hideLive').checked && c.livestream));
+  const list = $('list');
+  list.replaceChildren();
+  if (!visible.length) { list.append(el('p', { className: 'meta', textContent: 'No upcoming classes match your filters.' })); return; }
+  let day, ul;
+  for (const c of visible) {
+    const start = new Date(c.start), end = new Date(c.end);
+    const d = fmtDay(start);
+    if (d !== day) { day = d; list.append(el('h2', { textContent: d }), ul = el('ul')); }
+    const spots = c.spotsLeft == null ? null : c.spotsLeft === 0
+      ? el('span', { className: 'full', textContent: 'Full / waitlist' }) : `${c.spotsLeft} spots left`;
+    const metaBits = [c.studioName, c.instructor, c.livestream ? 'Livestream' : null].filter(Boolean).join(' · ');
+    const li = el('li', {},
+      el('div', { className: 'time', textContent: fmtTime(start) }, el('small', { textContent: `${Math.round((end - start) / 60000)} min` })),
+      el('div', {}, el('div', { className: 'title', textContent: c.title }), el('div', { className: 'meta', textContent: metaBits }),
+        spots && el('div', { className: 'meta' }, spots)),
+      el('div', { className: 'actions' },
+        el('a', { href: c.bookUrl, target: '_blank', rel: 'noopener', textContent: 'Book ↗' }),
+        el('a', { href: gcalLink(c), target: '_blank', rel: 'noopener', textContent: '+ Google Cal' })),
+    );
+    li.style.setProperty('--c', `var(--s-${c.studio}, var(--accent))`);
+    ul.append(li);
+  }
+}
+
+function renderFilters() {
+  $('filters').replaceChildren(...data.studios.map((s) => {
+    const b = el('button', { className: 'chip', type: 'button' }, el('span', { className: 'dot' }), s.name);
+    b.style.setProperty('--c', `var(--s-${s.id}, var(--accent))`);
+    b.setAttribute('aria-pressed', String(!hidden.has(s.id)));
+    b.onclick = () => {
+      hidden.has(s.id) ? hidden.delete(s.id) : hidden.add(s.id);
+      store.set('hiddenStudios', [...hidden]);
+      b.setAttribute('aria-pressed', String(!hidden.has(s.id)));
+      render();
+    };
+    return b;
+  }));
+}
+
+$('hideLive').onchange = () => { store.set('hideLive', $('hideLive').checked); render(); };
+
+const icsUrl = new URL('schedule.ics', location.href).href;
+$('icsUrl').textContent = icsUrl;
+$('gcalSub').href = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(icsUrl.replace(/^https?:/, 'webcal:'))}`;
+
+fetch('schedule.json', { cache: 'no-cache' })
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((json) => {
+    data = json;
+    $('updated').textContent = `Updated ${relTime(data.generatedAt)} · ${data.studios.length} studios`;
+    if (data.errors.length) {
+      $('errors').hidden = false;
+      $('errors').textContent = `Couldn't load: ${data.errors.map((e) => e.studioName).join(', ')}. Showing the rest.`;
+    }
+    renderFilters();
+    render();
+  })
+  .catch((e) => { $('updated').textContent = `Couldn't load schedule (${e.message}).`; });
+</script>
+</body>
+</html>

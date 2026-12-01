@@ -1,0 +1,11 @@
+{
+  "name": "yoga-schedules",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs",
+    "test": "node --test",
+    "serve": "npx --yes serve public"
+  }
+}

@@ -1,0 +1,4 @@
+node_modules/
+public/schedule.json
+public/schedule.ics
+.DS_Store
